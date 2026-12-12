@@ -400,13 +400,14 @@ module Loaders
       creators = json["creators"] || []
       artists = creators.map { |qid|
         author = authors[qid] || {}
-        name = present(author["name_en"]) || present(author["name_ja"])
+        name = present(author["name_en"]) || present(author["name_other"]) || present(author["name_ja"])
         {
           name_raw: name || qid,
           birth_year: author["birth_year"],
           death_year: author["death_year"],
           source_artist_id: qid,
           authority_urls: authority_urls("https://www.wikidata.org/wiki/#{qid}"),
+          name_original_language: present(author["name_ja"]),
         }
       }
 

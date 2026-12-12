@@ -70,16 +70,27 @@ end
 
 # 館が原語表記を持っている分を method='source' として先に入れておく。
 # Cleveland の creators[].name_in_original_language に漢字名がある。
+# Wikimedia の日本語ラベルは訳にしない。誰でも編集でき、別人の名前 (Tischbein に
+# 「カリアのアルテミシア2世」) や音写の流儀の揺れが混ざる。source は LLM 訳で
+# 上書きされないので、誤りが人物の見出しに残り続ける。LLM に根拠として渡すだけにする。
+SEED_EXCLUDED_SOURCES = %w[wikimedia].freeze
 def seed_artist_names(db)
   now = Time.now.iso8601
   seeded = 0
   skipped = 0
   last_id = 0
 
+  # 作り直す。ルールを変えて対象から外れた行が source のまま残らないようにするため。
+  # 消えた行の LLM 訳は、続けて artists を回すと戻る。
+  db.execute("delete from image_artist_names where lang = ? and method = 'source'", [LANG])
+
+  excluded = SEED_EXCLUDED_SOURCES.map { |s| "'#{s}'" }.join(", ")
   loop do
     rows = db.execute(
-      "select id, name_raw, name_original_language from image_artists " \
-      "where id > ? and name_original_language is not null order by id limit 5000",
+      "select a.id, a.name_raw, a.name_original_language from image_artists a " \
+      "join images i on i.id = a.image_id " \
+      "where a.id > ? and a.name_original_language is not null " \
+      "and i.source not in (#{excluded}) order by a.id limit 5000",
       [last_id]
     )
     break if rows.empty?
