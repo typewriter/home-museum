@@ -257,6 +257,13 @@ button {
   word-break: keep-all;
 }
 
+/* データから来る文字列は BudouX の <wbr> で文節ごとに折り返す (shared/Phrases.tsx)。
+   区切りの無い長い語が枠をはみ出さないよう、最後の手段として任意の位置でも折る */
+.phrases {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
 .intro-note {
   margin-top: var(--s3);
   font-size: var(--fs-s);
