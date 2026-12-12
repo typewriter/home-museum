@@ -132,14 +132,6 @@ button {
   padding-block: var(--s5);
 }
 
-.footer-inner {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--s2) var(--s4);
-}
-
 .footer-notes {
   display: grid;
   gap: var(--s1);

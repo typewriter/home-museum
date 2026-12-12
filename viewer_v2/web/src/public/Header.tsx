@@ -22,10 +22,7 @@ export function Header({ back }: { back?: boolean }) {
 export function Footer() {
   return (
     <footer className="site-footer">
-      <div className="container footer-inner">
-        <Link to="/" className="site-name">
-          おうちの美術館
-        </Link>
+      <div className="container">
         <div className="footer-notes">
           <p>本サービスは、自由に利用できるパブリックドメインの作品を用いています。</p>
           <p>作品名には機械翻訳を用いており、不正確な場合があります。</p>
