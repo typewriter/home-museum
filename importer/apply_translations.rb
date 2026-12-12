@@ -8,6 +8,9 @@
 #   ruby apply_translations.rb artists [SOURCE ...]   artist_names_ja_<source>.csv → image_artist_names
 #   ruby apply_translations.rb stale                  原文が変わった訳を一覧
 #
+# CSV はどちらも with_llms/ に置く (作るのは with_llms/title_translation_batch.rb と
+# with_llms/artist_name_batch.rb)。
+#
 # CSV の形式:
 #   titles_ja_<source>.csv       source,source_url,title_original,title_ja,confidence,translated_at
 #   artist_names_ja_<source>.csv source,name_raw,name_ja,confidence,translated_at
@@ -122,7 +125,7 @@ end
 
 def apply_artist_names(db, sources)
   sources.each { |name|
-    path = "#{BASE_DIR}/artist_names_ja_#{name}.csv"
+    path = "#{BASE_DIR}/with_llms/artist_names_ja_#{name}.csv"
     if !File.exist?(path)
       STDERR.puts "#{name}: #{File.basename(path)} が無いのでスキップ"
       next
