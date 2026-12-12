@@ -74,9 +74,11 @@ build-iPhoneSimulator/
 .title_translation_batch_*.json
 .title_translation_targets_*
 .author_merge_batch.json
+.artist_name_batch.json
 
 # with_llms/: kept locally, not tracked (translation data, LLM prompts, go build output)
 with_llms/titles_ja_*.csv
+with_llms/artist_names_ja_*.csv
 with_llms/*_prompt.md
 with_llms/*/prompt.md
 with_llms/title_translator/title_translator
@@ -86,6 +88,9 @@ with_llms/scratch/
 
 # LLM による名寄せ判定の正本。titles_ja_*.csv と同じくローカルに置き、追跡しない
 author_merges.csv
+
+# 名寄せの手修正。集めたデータと訂正の判断で中身が変わるので、author_merges.csv と同じく追跡しない
+author_corrections.csv
 
 # 使い捨ての作業ファイル (検証スクリプト、CSV に追記済みの翻訳結果JSON)
 scratch/

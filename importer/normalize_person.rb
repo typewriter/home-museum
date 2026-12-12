@@ -5,6 +5,7 @@
 #
 #   ruby normalize_person.rb
 #
+#   段階 0 館データの手修正 (author_corrections.csv)
 #   段階 1 典拠ID / 2 名前完全一致→典拠 / 3 同一ソース内の同名別ID
 #        4 生没年のパース (統合ではなく検証材料) / 5 ソース間の同名 / 6 区切りの違い
 #        7 LLM の判定 (author_merges.csv が正本。作るのは with_llms/author_merge_batch.rb)
@@ -17,6 +18,7 @@ require_relative "db"
 require_relative "loaders"
 require_relative "author_names"
 require_relative "author_merges"
+require_relative "author_corrections"
 include AuthorNames
 
 # ---------------------------------------------------------------- 典拠ID
@@ -155,7 +157,9 @@ end
 # ---------------------------------------------------------------- 人物候補
 
 # 名寄せの最小単位。館内部IDがあればそれ、無ければ正規化した名前で1件にまとめる。
-Person = Struct.new(:pid, :source, :key, :authorities, :births, :deaths, :entries, :names, :from_id) do
+# isolated は author_corrections.csv で統合から外した理由 (外していなければ nil)。
+Person = Struct.new(:pid, :source, :key, :authorities, :births, :deaths, :entries, :names, :from_id,
+                    :isolated) do
   def year_pair = [births.min, deaths.min]
 
   def years? = !births.empty? || !deaths.empty?
@@ -174,21 +178,6 @@ def compare_set(xs, ys)
   :conflict
 end
 
-def compare_years(a, b, placeholder_pairs)
-  return :unknown if !a.years? || !b.years?
-  return :unknown if placeholder_year?(a, placeholder_pairs)
-  return :unknown if placeholder_year?(b, placeholder_pairs)
-
-  born = compare_set(a.births, b.births)
-  died = compare_set(a.deaths, b.deaths)
-
-  return :conflict if born == :conflict || died == :conflict
-  return :verified if born == :verified || died == :verified
-  return :near if born == :near || died == :near
-
-  :unknown
-end
-
 # 館が埋めた推定値・番兵かどうか。生没年ゲートの根拠に使わない。
 def placeholder_year?(person, placeholder_pairs)
   return true if placeholder_pairs.include?([person.source, *person.year_pair])
@@ -198,6 +187,30 @@ def placeholder_year?(person, placeholder_pairs)
   person.births.any? { |birth| person.deaths.any? { |death| death - birth == 100 } }
 end
 
+# クラスタ全体の生没年。名前で統合する段階は、2人の比較ではなくクラスタどうしで比べる。
+# 2人だけ見ると、年の無い表記 ("John Andrew" / "William Sharp, n.d.") を介して
+# 生没年の食い違う別人どうしが数珠つなぎに統合される。
+YearSet = Struct.new(:births, :deaths) do
+  def years? = !births.empty? || !deaths.empty?
+end
+
+def compare_clusters(a, b)
+  return :unknown if !a.years? || !b.years?
+
+  born = compare_set(a.births.to_a, b.births.to_a)
+  died = compare_set(a.deaths.to_a, b.deaths.to_a)
+
+  # 片方の食い違いだけでは別人としない。クラスタには何館分もの年が集まるので、1館の
+  # 誤記 (Cleveland の Kändler 没年 1768、正しくは 1775) で統合が止まってしまう。
+  agrees = ->(v) { v == :verified || v == :near }
+  return :conflict if born == :conflict && !agrees.(died)
+  return :conflict if died == :conflict && !agrees.(born)
+  return :verified if born == :verified || died == :verified
+  return :near if born == :near || died == :near
+
+  :unknown
+end
+
 # 判定 → (confidence, 理由に添える文言)
 def verdict_label(verdict)
   case verdict
@@ -205,6 +218,53 @@ def verdict_label(verdict)
   when :near     then ["high", "、生没年が±#{YEAR_TOLERANCE}年で一致"]
   else                ["medium", ""]
   end
+end
+
+# 行が属する人物候補。load_people / fill_aic_years / write_back が同じ規則で引けるよう
+# 1 か所に置く。館内IDごと外した表記は1人にまとめたまま残し、表記で外したものは
+# 同じ館内IDの他の表記とも別の人物にする。
+def person_pid(source, name_raw, source_artist_id, key)
+  if (row = AuthorCorrections.isolation(source, name_raw, source_artist_id))
+    split = row["source_artist_id"].to_s.empty? ? name_key(name_raw) : source_artist_id
+    "#{source}|split:#{split}"
+  elsif source_artist_id.to_s.empty?
+    years = YEAR_SPLITS[[source, name_raw]]
+    years ? "#{source}|k:#{key}|y:#{years}" : "#{source}|k:#{key}"
+  else
+    "#{source}|#{source_artist_id}"
+  end
+end
+
+# (source, name_raw) → 名前キーに添える生没年。load_people が埋め、person_pid が引く。
+YEAR_SPLITS = {}
+
+# 館内IDの無いソースは同名の行が最初から1人になるので、生没年の食い違う同名の別人
+# (Smithsonian の William Sharp 1749–1824 と 1803–1875) は後の段階で分けられない。
+# 生年と没年の両方が YEAR_TOLERANCE を超えて違うときだけ別の人物候補にする。片方だけの
+# ずれ (Tiepolo の生年 1692 / 1696) は館のカタログ差異のことが多く、分けると取りこぼす。
+def split_by_years(rows)
+  pairs = Hash.new { |h, k| h[k] = {} }
+  rows.each { |source, name_raw, source_artist_id, _urls, birth, death, _count|
+    next if source != "smithsonian" || !source_artist_id.to_s.empty?
+    birth, death = parse_life_years(name_raw) if birth.nil? && death.nil?
+    next if birth.nil? && death.nil?
+    pairs[name_key(name_core(name_raw, source))][name_raw] = [birth, death]
+  }
+
+  far = ->(x, y) { x && y && (x - y).abs > YEAR_TOLERANCE }
+  pairs.each_value { |by_name|
+    groups = []
+    by_name.each { |name_raw, (birth, death)|
+      group = groups.find { |g| g.none? { |_, (b, d)| far.(birth, b) && far.(death, d) } }
+      group ? group << [name_raw, [birth, death]] : groups << [[name_raw, [birth, death]]]
+    }
+    next if groups.size < 2
+
+    groups.each { |group|
+      label = "#{group.filter_map { |_, (b, _)| b }.min}-#{group.filter_map { |_, (_, d)| d }.min}"
+      group.each { |name_raw, _| YEAR_SPLITS[["smithsonian", name_raw]] = label }
+    }
+  }
 end
 
 def load_people(db)
@@ -218,6 +278,7 @@ def load_people(db)
     where a.role_bucket is null or a.role_bucket <> 'non_creator'
     group by 1, 2, 3, 4, 5, 6
   SQL
+  split_by_years(rows)
 
   rows.each { |source, name_raw, source_artist_id, urls, birth, death, count|
     core = name_core(name_raw, source)
@@ -226,8 +287,9 @@ def load_people(db)
 
     # 館内部IDがあればそれを人物の単位にする。無いソース (Paris/Smithsonian) は
     # 名前そのものが唯一の手がかりなので正規化キーで代用する。
-    from_id = !source_artist_id.to_s.empty?
-    pid = "#{source}|#{from_id ? source_artist_id : "k:#{key}"}"
+    isolated = AuthorCorrections.isolation(source, name_raw, source_artist_id)&.fetch("reason")
+    from_id = !source_artist_id.to_s.empty? && !isolated
+    pid = person_pid(source, name_raw, source_artist_id, key)
 
     # 段階4: 館が構造化して持たないソースは自由記述から取り出す。
     # Smithsonian は name_raw に埋まっている ("Nilson, German, 1721 - 1788")
@@ -235,8 +297,11 @@ def load_people(db)
       birth, death = parse_life_years(name_raw)
     end
 
-    person = (people[pid] ||= Person.new(pid, source, key, [], [], [], 0, Hash.new(0), from_id))
-    person.authorities.concat(authority_ids(urls))
+    person = (people[pid] ||= Person.new(pid, source, key, [], [], [], 0, Hash.new(0), from_id, isolated))
+    if !isolated
+      person.authorities.concat(authority_ids(urls) -
+                                AuthorCorrections.dropped_authorities(source, name_raw, source_artist_id))
+    end
     person.births << birth if birth && !SENTINEL_YEARS.include?(birth)
     person.deaths << death if death && !SENTINEL_YEARS.include?(death)
     person.entries += count
@@ -272,7 +337,7 @@ def fill_aic_years(db, people)
     key = name_key(name_core(name_raw, "aic"))
     next if placeholder_key?(key)
 
-    pid = "aic|#{source_artist_id.to_s.empty? ? "k:#{key}" : source_artist_id}"
+    pid = person_pid("aic", name_raw, source_artist_id, key)
     next if !people.key?(pid)
 
     years = aic_life_years(display, name_raw)
@@ -312,6 +377,10 @@ def merge_people(people, placeholder_pairs)
     matches[pid] ||= Match.new(method, confidence, reason)
   }
 
+  people.each_value { |person|
+    record.(person.pid, "manual_split", nil, person.isolated) if person.isolated
+  }
+
   # --- 段階1: 典拠ID。同一 ULAN/Wikidata は同一人物とみなしてよい ---
   by_authority = Hash.new { |h, k| h[k] = [] }
   people.each_value { |person| person.authorities.each { |id| by_authority[id] << person.pid } }
@@ -329,6 +398,21 @@ def merge_people(people, placeholder_pairs)
     cluster_authorities[uf.find(person.pid)].merge(person.authorities)
   }
 
+  cluster_years = Hash.new { |h, k| h[k] = YearSet.new(Set.new, Set.new) }
+  people.each_value { |person|
+    next if placeholder_year?(person, placeholder_pairs)
+    years = cluster_years[uf.find(person.pid)]
+    years.births.merge(person.births)
+    years.deaths.merge(person.deaths)
+  }
+  join = ->(a, b) {
+    ra, rb = uf.find(a), uf.find(b)
+    new_root = uf.union(a, b)
+    cluster_authorities[new_root] = cluster_authorities[ra] | cluster_authorities[rb]
+    cluster_years[new_root] = YearSet.new(cluster_years[ra].births | cluster_years[rb].births,
+                                          cluster_years[ra].deaths | cluster_years[rb].deaths)
+  }
+
   # --- 段階2: 典拠ID付き人物の名前辞書を引く ---
   # 1つの名前が複数の典拠クラスタを指す場合 (実測 0.82%) は引かない。
   # "Kitagawa Utamaro" が Met の歌麿と Rijksmuseum の二代目歌麿の両方を指す類。
@@ -338,16 +422,15 @@ def merge_people(people, placeholder_pairs)
   }
 
   people.each_value { |person|
-    next if !person.authorities.empty?
+    next if !person.authorities.empty? || person.isolated
     targets = dictionary[person.key]
     next if targets.size != 1
 
-    root = targets.first
-    verdict = compare_years(person, people[root], placeholder_pairs)
+    root = uf.find(targets.first)
+    verdict = compare_clusters(cluster_years[uf.find(person.pid)], cluster_years[root])
     next if verdict == :conflict
 
-    new_root = uf.union(person.pid, root)
-    cluster_authorities[new_root].merge(cluster_authorities[root])
+    join.(person.pid, root)
     confidence, suffix = verdict_label(verdict)
     record.(person.pid, "name_exact_authority", confidence,
             "典拠ID付きの同名人物と一致 (#{person.key})#{suffix}")
@@ -357,6 +440,7 @@ def merge_people(people, placeholder_pairs)
   merge_by = lambda { |group_key, method, label|
     groups = Hash.new { |h, k| h[k] = [] }
     people.each_value { |person|
+      next if person.isolated
       key = group_key.(person)
       groups[key] << person if key
     }
@@ -372,11 +456,10 @@ def merge_people(people, placeholder_pairs)
         auth_a, auth_b = cluster_authorities[root_a], cluster_authorities[root_b]
         next if !auth_a.empty? && !auth_b.empty?
 
-        verdict = compare_years(a, b, placeholder_pairs)
+        verdict = compare_clusters(cluster_years[root_a], cluster_years[root_b])
         next if verdict == :conflict
 
-        new_root = uf.union(a.pid, b.pid)
-        cluster_authorities[new_root] = auth_a | auth_b
+        join.(a.pid, b.pid)
         confidence, suffix = verdict_label(verdict)
         [a, b].each { |person| record.(person.pid, method, confidence, "#{label}#{suffix}") }
       }
@@ -464,8 +547,7 @@ def write_back(db, people, keys, matches)
       rows.each { |id, source, name_raw, source_artist_id, role_bucket|
         last_id = id
         key = name_key(name_core(name_raw, source))
-        from_id = !source_artist_id.to_s.empty?
-        person = people["#{source}|#{from_id ? source_artist_id : "k:#{key}"}"]
+        person = people[person_pid(source, name_raw, source_artist_id, key)]
 
         # 除外した行 (プレースホルダー名 / non_creator) は明示的に NULL に戻す。
         # ルールを変えて対象から外れた行が前回の値を持ち続けないようにするため。

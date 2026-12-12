@@ -77,7 +77,7 @@ module AuthorNames
       # "Johann Esaias Nilson, German, 1721 - 1788" → 最初のカンマまでが名前。
       # 先に括弧を落とすのは "Katsukawa Shunkō II (Shunsen) (Japanese, c. 1762-…)" の
       # ように括弧の中にカンマが来る形があるため
-      name = name.sub(/\s*\(.*\z/m, "")
+      name = drop_parens(name)
       name = split_at_comma(name)&.first || name
     when "parismusees"
       # "Morisseau, Eugène" → "Eugène Morisseau"。括弧は落とさず末尾に残す。
@@ -93,10 +93,22 @@ module AuthorNames
     when "rijksmuseum"
       # 括弧は識別子。落とさない
     else
-      name = name.sub(/\s*\(.*\z/m, "")
+      name = drop_parens(name)
     end
 
     name.strip
+  end
+
+  # 括弧は位置を問わず落とす。最初の "(" から後ろを捨てると、Met の
+  # "Jan (Pietersz.) Saenredam" が "Jan" になり、同じ館の別の Jan と統合される。
+  def drop_parens(name)
+    previous = nil
+    while name != previous
+      previous = name
+      name = name.gsub(/\s*\([^()]*\)\s*/, " ")
+    end
+    # 閉じていない括弧 ("Petitpierre & Compe., (Nantes, France, founded 1770")
+    name.sub(/\s*\(.*\z/m, "").squeeze(" ").strip
   end
 
   def trailing_paren_at(name)

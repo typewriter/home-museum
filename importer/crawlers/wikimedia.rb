@@ -243,6 +243,10 @@ module Wikimedia
   BATCH_SIZE = 50
   REQUEST_INTERVAL_SEC = 30.0
 
+  # en も ja も無い作者の名前に使うラベル。Wikidata は人名を言語共通の mul に
+  # 寄せつつあり、en を持たない作者が多い。それも無ければ館の地元の言語を順に見る。
+  OTHER_LABEL_LANGS = %w[mul de fr nl it es pl sv da cs hu].freeze
+
   # Retry-After は秒数のほか HTTP-date でも来る。日付形式を to_i すると 0 になり、
   # レート制限中に即リトライしてしまう。
   def parse_retry_after(value)
@@ -286,6 +290,24 @@ module Wikimedia
     m && m[1].to_i
   end
 
+  def other_label(labels)
+    OTHER_LABEL_LANGS.each { |lang|
+      value = labels.dig(lang, 'value')
+      return value if value
+    }
+    labels.values.first&.dig('value')
+  end
+
+  # en も ja も無い作者は name_other を取るまで取り直す。name_other のキーがあれば
+  # (値が nil でも) 取得済み。
+  def needs_enrich?(db, qid)
+    json = db["author:#{qid}"]
+    return true if json.nil?
+
+    info = JSON.parse(json)
+    !info['name_en'] && !info['name_ja'] && !info.key?('name_other')
+  end
+
   # 取得済みの作者は飛ばすので、中断しても再実行すれば続きから取れる。
   def enrich
     db = KVStore.new(LMDB_PATH)
@@ -295,7 +317,7 @@ module Wikimedia
       record = JSON.parse(json)
       (record['creators'] || []).each { |c| creator_qids << c }
     }
-    todo = creator_qids.reject { |c| db.has?("author:#{c}") }
+    todo = creator_qids.select { |c| needs_enrich?(db, c) }
     STDERR.puts "作者候補 #{creator_qids.size}件 (未取得 #{todo.size}件)"
 
     todo.to_a.each_slice(BATCH_SIZE) { |batch|
@@ -303,7 +325,7 @@ module Wikimedia
       uri = URI(WBGETENTITIES_URL)
       uri.query = URI.encode_www_form(
         action: 'wbgetentities', ids: batch.join('|'),
-        props: 'labels|claims', languages: 'en|ja', format: 'json'
+        props: 'labels|claims', format: 'json'
       )
       body = http_get_json(uri)
       (body['entities'] || {}).each { |qid, entity|
@@ -314,6 +336,7 @@ module Wikimedia
         info = {
           'name_en' => labels.dig('en', 'value'),
           'name_ja' => labels.dig('ja', 'value'),
+          'name_other' => other_label(labels),
           'birth_year' => wikidata_year(birth),
           'death_year' => wikidata_year(death),
         }

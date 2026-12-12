@@ -95,7 +95,16 @@ ruby with_llms/title_translation_batch.rb cleveland append F # 翻訳結果 JSON
 
 - [`with_llms/title_translation_prompt.md`](with_llms/title_translation_prompt.md)
 
-作者名の CSV (`artist_names_ja_<source>.csv`) を作るツールはまだ無い。適用側 (`apply_translations.rb artists`) は先に用意してある。
+作者名の CSV (`with_llms/artist_names_ja_<source>.csv`) は別のツールで作る。こちらは hm.db (名寄せ済みの `image_artists`) を読むので、LMDB もキャッシュも要らない。ただし `normalize_person.rb` まで済んだ hm.db が前提になる。
+
+```bash
+ruby with_llms/artist_name_batch.rb status    # 進捗
+ruby with_llms/artist_name_batch.rb next 30   # 未訳の表記を持つ人物を作品点数の降順に30人 → .artist_name_batch.json
+ruby with_llms/artist_name_batch.rb append F  # 翻訳結果 JSON を館ごとの CSV へ追記
+ruby apply_translations.rb artists            # CSV → image_artist_names
+```
+
+LLM には人物単位で表記ゆれをまとめて渡し、訳は生表記 (館, `name_raw`) ごとに CSV に残る。サブエージェントへの指示は [`with_llms/artist_name_prompt.md`](with_llms/artist_name_prompt.md)。
 
 ### 5. ライブラリ (直接実行しない)
 
@@ -167,6 +176,6 @@ select coalesce(t.text, i.title) as title,
 
 ## 注意点
 
-- `*.lmdb/` と `*.db` はリポジトリに含めない (`.gitignore` 済み)。LLM の成果物 (`with_llms/titles_ja_*.csv`、`author_merges.csv`) も作り直せない正本だが、ローカルに置いて追跡しない。消さないこと
+- `*.lmdb/` と `*.db` はリポジトリに含めない (`.gitignore` 済み)。LLM の成果物 (`with_llms/titles_ja_*.csv`、`with_llms/artist_names_ja_*.csv`、`author_merges.csv`) も作り直せない正本だが、ローカルに置いて追跡しない。手で書く名寄せの訂正 (`author_corrections.csv`) も、集めたデータと訂正の判断で中身が変わるので同じく追跡しない。どれも消さないこと
 - `sqlite3` gem は 2.x。`execute` へのバインド変数は可変長引数ではなく**配列**で渡す
 - SQLite では二重引用符は文字列ではなく**識別子**を意味する。`where method = "source"` は `images.source` 列との比較になってしまうので、文字列リテラルには単一引用符を使う
