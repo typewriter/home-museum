@@ -264,6 +264,16 @@ button {
   overflow-wrap: anywhere;
 }
 
+/* 短い見出しは行の長さを揃え、最後の行に 1 文節だけ残らないようにする。
+   長い本文に balance は効かない (ブラウザが行数で打ち切る) ので見出しに限る */
+.display,
+.subtitle,
+.card-title,
+.catalog-title,
+.room-title {
+  text-wrap: balance;
+}
+
 .intro-note {
   margin-top: var(--s3);
   font-size: var(--fs-s);
