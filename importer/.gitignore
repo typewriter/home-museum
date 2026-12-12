@@ -87,6 +87,9 @@ with_llms/scratch/
 # LLM による名寄せ判定の正本。titles_ja_*.csv と同じくローカルに置き、追跡しない
 author_merges.csv
 
+# 名寄せの手修正。集めたデータと訂正の判断で中身が変わるので、author_merges.csv と同じく追跡しない
+author_corrections.csv
+
 # 使い捨ての作業ファイル (検証スクリプト、CSV に追記済みの翻訳結果JSON)
 scratch/
 translations-*.json
