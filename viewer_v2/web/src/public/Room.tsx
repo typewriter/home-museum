@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, displayTitle, sourceNames, type Kind, type Work } from "../shared/api";
 import { Artwork, preload } from "../shared/Artwork";
+import { Phrases } from "../shared/Phrases";
 import { navigate, path } from "../shared/router";
 import { useTitle } from "../shared/title";
 import { useFetch } from "../shared/useFetch";
@@ -100,7 +101,11 @@ export function Room({ kind, exKey, n }: Props) {
           </button>
         )}
       </div>
-      {data && <h1 className="room-title">{displayTitle(data.room.work)}</h1>}
+      {data && (
+        <h1 className="room-title">
+          <Phrases text={displayTitle(data.room.work)} />
+        </h1>
+      )}
       </div>
 
       {data && <Caption work={data.room.work} />}
@@ -119,7 +124,9 @@ function Caption({ work: w }: { work: Work }) {
     <section className="caption">
       <div className="caption-head">
         {w.title_ja && w.title && <p className="caption-original">{w.title}</p>}
-        <p className="caption-artist">{[w.artist, w.date].filter(Boolean).join("、")}</p>
+        <p className="caption-artist">
+          <Phrases text={[w.artist, w.date].filter(Boolean).join("、")} />
+        </p>
       </div>
       <dl className="caption-facts">
         {facts
@@ -134,7 +141,9 @@ function Caption({ work: w }: { work: Work }) {
       {w.description && (
         <details className="caption-description">
           <summary>解説 (所蔵館による)</summary>
-          <p>{w.description}</p>
+          <p>
+            <Phrases text={w.description} />
+          </p>
         </details>
       )}
       <p className="caption-source">

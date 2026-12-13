@@ -1,5 +1,6 @@
 import { api, displayTitle, type Kind } from "../shared/api";
 import { Artwork } from "../shared/Artwork";
+import { Phrases } from "../shared/Phrases";
 import { Link, path } from "../shared/router";
 import { useTitle } from "../shared/title";
 import { useFetch } from "../shared/useFetch";
@@ -48,9 +49,19 @@ export function Entrance({ kind, exKey, page }: Props) {
           </div>
           <div className="entrance-text">
             <p className="eyebrow">{kind === "collection" ? "Virtual Collection Exhibition" : "Artist"}</p>
-            <h1 className="display">{ex.title}</h1>
-            {ex.subtitle && <p className="subtitle">{ex.subtitle}</p>}
-            {ex.description && <p className="description">{ex.description}</p>}
+            <h1 className="display">
+              <Phrases text={ex.title} />
+            </h1>
+            {ex.subtitle && (
+              <p className="subtitle">
+                <Phrases text={ex.subtitle} />
+              </p>
+            )}
+            {ex.description && (
+              <p className="description">
+                <Phrases text={ex.description} />
+              </p>
+            )}
             <p className="meta">作品 {ex.total} 点</p>
             {ex.total > 0 && (
               <Link to={base + "/1"} className="button">
@@ -71,9 +82,11 @@ export function Entrance({ kind, exKey, page }: Props) {
                   <Link to={`${base}/${n}`} className="catalog-item">
                     <Artwork key={w.id} id={w.id} width={400} alt={displayTitle(w)} className="catalog-thumb" />
                     <span className="catalog-no">No. {n}</span>
-                    <span className="catalog-title">{displayTitle(w)}</span>
+                    <span className="catalog-title">
+                      <Phrases text={displayTitle(w)} />
+                    </span>
                     <span className="catalog-meta">
-                      {[kind === "collection" ? w.artist : "", w.date].filter(Boolean).join("、")}
+                      <Phrases text={[kind === "collection" ? w.artist : "", w.date].filter(Boolean).join("、")} />
                     </span>
                   </Link>
                 </li>

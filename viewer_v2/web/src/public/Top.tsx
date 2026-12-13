@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, lifeSpan, type Artist } from "../shared/api";
 import { Artwork } from "../shared/Artwork";
+import { Phrases } from "../shared/Phrases";
 import { Link, path } from "../shared/router";
 import { useTitle } from "../shared/title";
 import { useFetch } from "../shared/useFetch";
@@ -42,7 +43,9 @@ export function Top() {
                     <div className="card-image artwork-placeholder" />
                   )}
                   <div className="card-text">
-                    <h3 className="card-title">{c.title}</h3>
+                    <h3 className="card-title">
+                      <Phrases text={c.title} />
+                    </h3>
                     {c.title_en && <p className="card-sub">{c.title_en}</p>}
                     <p className="card-meta">{c.count} 点</p>
                   </div>
