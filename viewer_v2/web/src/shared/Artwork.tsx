@@ -56,6 +56,10 @@ interface Props {
 export function Artwork({ id, width, alt, className, eager, base = "/img" }: Props) {
   const [state, setState] = useState<State>({ kind: "idle" });
   const [visible, setVisible] = useState(!!eager);
+  // デコードを終えた画像の URL。is-decoded を付けてから影 (filter) を掛けるため。
+  // decoding="async" の画像に初めから filter を掛けると、Chromium はデコード前の
+  // 空の画像で影を計算し、作品を切り替えたときに影が出ないままになることがある。
+  const [decoded, setDecoded] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -100,7 +104,21 @@ export function Artwork({ id, width, alt, className, eager, base = "/img" }: Pro
   }, [id, width, visible, base]);
 
   if (state.kind === "ready") {
-    return <img className={className} src={imageURL(id, width, base)} alt={alt} decoding="async" />;
+    const src = imageURL(id, width, base);
+    return (
+      <img
+        className={`${className ?? ""}${decoded === src ? " is-decoded" : ""}`}
+        src={src}
+        alt={alt}
+        decoding="async"
+        onLoad={(e) =>
+          e.currentTarget
+            .decode()
+            .catch(() => {})
+            .then(() => setDecoded(src))
+        }
+      />
+    );
   }
   return (
     <div ref={ref} className={`artwork-placeholder ${className ?? ""}`} role="img" aria-label={alt}>

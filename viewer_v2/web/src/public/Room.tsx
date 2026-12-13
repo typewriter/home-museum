@@ -7,6 +7,7 @@ import { useTitle } from "../shared/title";
 import { useFetch } from "../shared/useFetch";
 import { prefix } from "./Entrance";
 import { NotFoundPage } from "./NotFoundPage";
+import { surfaceOf } from "./Surface";
 
 interface Props {
   kind: Kind;
@@ -91,7 +92,7 @@ export function Room({ kind, exKey, n }: Props) {
             id={data.room.work.id}
             width={1600}
             alt={displayTitle(data.room.work)}
-            className="room-artwork"
+            className={`room-artwork surface-${surfaceOf(data.room.work.medium)}`}
             eager
           />
         )}
