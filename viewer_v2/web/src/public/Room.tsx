@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { api, displayTitle, lifeSpan, sourceNames, type Kind, type Work } from "../shared/api";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { api, displayTitle, lifeSpan, sourceNames, type Kind, type RoomResp, type Work } from "../shared/api";
 import { Artwork, preload } from "../shared/Artwork";
 import { Phrases } from "../shared/Phrases";
 import { navigate, path } from "../shared/router";
@@ -17,18 +17,69 @@ interface Props {
 
 const catalogPer = 60; // internal/web/api_public.go の catalogPer
 
+// rooms は展示室のデータの先読みと使い回し。前後の作品を先に取っておき、
+// 切り替えたときに API の往復を待たないようにする。古いものから捨てる。
+const rooms = new Map<string, Promise<RoomResp>>();
+const roomsMax = 30;
+
+function loadRoom(kind: Kind, key: string, n: number): Promise<RoomResp> {
+  const k = `${kind}/${key}/${n}`;
+  let p = rooms.get(k);
+  if (!p) {
+    p = api.room(kind, key, n);
+    p.catch(() => rooms.delete(k));
+    rooms.set(k, p);
+    if (rooms.size > roomsMax) rooms.delete(rooms.keys().next().value!);
+  }
+  return p;
+}
+
+// スワイプの手応え。指が動いた向きを決めるまでの遊び、次へ進むと判定する距離、
+// 端 (最初・最後の作品) で指の動きに付いていく割合、画面の外へ滑らせる時間。
+const swipeSlop = 8;
+const swipeMin = 80;
+const edgeResistance = 0.25;
+const leaveMs = 180;
+
+// 上の帯 (戻る・現在位置) を明るくしておく時間。普段は作品に目が行くよう暗くしておき、
+// 開いた直後と、一番上までスクロールして戻ったときだけ、操作できる場所に気づかせる。
+const barLitMs = 3000;
+
 // Room は展示室。暗い部屋に 1 作品ずつ掛け、下にキャプション板を貼る。
 export function Room({ kind, exKey, n }: Props) {
-  const st = useFetch(() => api.room(kind, exKey, n), [kind, exKey, n]);
+  const st = useFetch(() => loadRoom(kind, exKey, n), [kind, exKey, n]);
   const data = st.status === "ok" ? st.data : undefined;
   useTitle(data ? `${displayTitle(data.room.work)} — ${data.exhibition.title}` : undefined);
 
   const base = path(prefix(kind), exKey);
   const total = data?.exhibition.total ?? 0;
   // 作品ごとの URL は残すが、矢印での移動は履歴を積まない。戻るで入口に帰れるように。
-  const go = (to: number) => {
-    if (to >= 1 && to <= total) navigate(`${base}/${to}`, { replace: true });
+  const roomRef = useRef<HTMLDivElement>(null);
+  // 作品と解説カードの横のずれ (--drag)。指に付いていく間は毎回描き直さないよう、
+  // React の状態ではなく CSS 変数を直接書き換える。settle は元の位置へ戻るなどの動き。
+  const setDrag = (px: number, settle: boolean) => {
+    const el = roomRef.current;
+    if (!el) return;
+    el.classList.toggle("settling", settle);
+    el.style.setProperty("--drag", `${px}px`);
   };
+  // 切り替えた向き。次の作品をその向きから滑り込ませる。
+  const [enter, setEnter] = useState<"next" | "prev" | null>(null);
+  const go = (to: number) => {
+    if (to < 1 || to > total) return;
+    setEnter(to > n ? "next" : "prev");
+    // 次の作品が出るまで前の作品を隠す。React の描き直しを待たずにすぐ効かせる
+    if (roomRef.current) roomRef.current.dataset.switching = "";
+    navigate(`${base}/${to}`, { replace: true });
+  };
+
+  // 次の作品のデータが届いたら、ずれを戻して見せる (新しい作品は CSS の animation で入る)
+  const shownN = data?.room.n;
+  useLayoutEffect(() => {
+    if (shownN !== n) return;
+    setDrag(0, false);
+    if (roomRef.current) delete roomRef.current.dataset.switching;
+  }, [shownN, n]);
   const exit = () => navigate(`${base}?page=${Math.ceil(n / catalogPer)}`);
 
   const goRef = useRef({ go, n });
@@ -46,33 +97,97 @@ export function Room({ kind, exKey, n }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const [barLit, setBarLit] = useState(true);
+  useEffect(() => {
+    let timer = window.setTimeout(() => setBarLit(false), barLitMs);
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (y <= 0 && last > 0) {
+        setBarLit(true);
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => setBarLit(false), barLitMs);
+      }
+      last = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+
   useEffect(() => {
     if (!data) return;
-    if (data.room.next_id != null) preload(data.room.next_id, 1600);
-    if (data.room.prev_id != null) preload(data.room.prev_id, 1600);
-  }, [data]);
+    if (data.room.next_id != null) {
+      preload(data.room.next_id, 1600);
+      loadRoom(kind, exKey, data.room.n + 1).catch(() => {});
+    }
+    if (data.room.prev_id != null) {
+      preload(data.room.prev_id, 1600);
+      loadRoom(kind, exKey, data.room.n - 1).catch(() => {});
+    }
+  }, [data, kind, exKey]);
 
-  const touch = useRef<{ x: number; y: number } | null>(null);
+  // スワイプ: 指に作品と解説カードを付いていかせ、離したときに次へ進むか元へ戻すかを決める。
+  // 縦に動かし始めたら画面のスクロールに任せる。2 本指 (拡大) では何もしない。
+  const touch = useRef<{ x: number; y: number; dx: number; axis: "x" | "y" | null } | null>(null);
   const onTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length !== 1) {
+      touch.current = null;
+      return;
+    }
     const t = e.touches[0];
-    touch.current = { x: t.clientX, y: t.clientY };
+    touch.current = { x: t.clientX, y: t.clientY, dx: 0, axis: null };
   };
-  const onTouchEnd = (e: React.TouchEvent) => {
-    const start = touch.current;
+  const onTouchMove = (e: React.TouchEvent) => {
+    const d = touch.current;
+    if (!d) return;
+    if (e.touches.length !== 1) {
+      touch.current = null;
+      setDrag(0, true);
+      return;
+    }
+    const t = e.touches[0];
+    const dx = t.clientX - d.x;
+    const dy = t.clientY - d.y;
+    if (!d.axis) {
+      if (Math.abs(dx) < swipeSlop && Math.abs(dy) < swipeSlop) return;
+      d.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+    }
+    if (d.axis !== "x") return;
+    // 端ではこの先が無いことを、指に少しだけ付いていって戻ることで伝える
+    const blocked = (dx > 0 && n <= 1) || (dx < 0 && n >= total);
+    d.dx = blocked ? dx * edgeResistance : dx;
+    setDrag(d.dx, false);
+  };
+  const onTouchEnd = () => {
+    const d = touch.current;
     touch.current = null;
-    if (!start) return;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - start.x;
-    const dy = t.clientY - start.y;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? n + 1 : n - 1);
+    if (!d || d.axis !== "x") return;
+    const to = d.dx < 0 ? n + 1 : n - 1;
+    if (Math.abs(d.dx) < swipeMin || to < 1 || to > total) {
+      setDrag(0, true);
+      return;
+    }
+    setDrag(d.dx < 0 ? -window.innerWidth : window.innerWidth, true);
+    window.setTimeout(() => goRef.current.go(to), leaveMs);
   };
 
   if (st.status === "notfound") return <NotFoundPage />;
 
   return (
-    <div className="room" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+    <div
+      ref={roomRef}
+      className="room"
+      data-enter={enter ?? undefined}
+      onTouchStart={onTouchStart}
+      onTouchMove={onTouchMove}
+      onTouchEnd={onTouchEnd}
+      onTouchCancel={onTouchEnd}
+    >
       <div className="room-stage">
-      <header className="room-bar">
+      <header className={barLit ? "room-bar lit" : "room-bar"}>
         <button className="room-exit" onClick={exit}>
           ← 戻る
         </button>
@@ -102,7 +217,7 @@ export function Room({ kind, exKey, n }: Props) {
           </button>
         )}
       </div>
-      {data && <Label work={data.room.work} />}
+      {data && <Label key={data.room.work.id} work={data.room.work} />}
       </div>
 
       {data && <Caption work={data.room.work} />}

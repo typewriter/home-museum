@@ -110,7 +110,29 @@ button {
 }
 
 .site-header {
-  padding-block: var(--s4);
+  padding-block: var(--s3);
+}
+
+/* sticky: 画面上部に留める。reveal (トップ) ではサイト名を見出しが流れてから出す (public/Header.tsx) */
+.site-header.sticky {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--paper);
+  transition: box-shadow 0.2s;
+}
+
+.site-header.sticky.scrolled {
+  box-shadow: 0 1px 0 hsl(0 0% 0% / 0.06);
+}
+
+.site-header .site-name {
+  transition: opacity 0.3s;
+}
+
+.site-header.name-hidden .site-name {
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* 30% の帯。中の要素は地 (--paper) の色に反転させ、帯と同化させない */
@@ -156,17 +178,6 @@ button {
   font-size: var(--fs-l);
   font-weight: 500;
   letter-spacing: 0.16em;
-}
-
-.breadcrumb {
-  margin-top: var(--s1);
-  font-size: var(--fs-s);
-  color: var(--ink-2);
-}
-
-.breadcrumb a:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
 }
 
 .entrance-cover-link {
@@ -248,8 +259,9 @@ button {
 
 /* ---- トップ ---- */
 
+/* 上はヘッダー (サイト名を隠した空の帯) が余白の役を兼ねるので詰める */
 .intro {
-  padding-block: var(--s5) var(--s6);
+  padding-block: var(--s2) var(--s6);
   text-align: center;
 }
 
@@ -274,10 +286,17 @@ button {
   text-wrap: balance;
 }
 
-.intro-note {
-  margin-top: var(--s3);
-  font-size: var(--fs-s);
-  color: var(--ink-3);
+/* トップの見出しはサイト名。サブタイトルは本文と同じ大きさで控えめに添える */
+.intro-title {
+  font-size: var(--fs-display);
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0.08em;
+}
+
+.intro-subtitle {
+  margin-top: var(--s2);
+  color: var(--ink-2);
 }
 
 .card-grid {
@@ -493,12 +512,16 @@ button {
   .lead {
     font-size: var(--fs-m);
   }
+  .site-header {
+    padding-block: var(--s2);
+  }
   .entrance {
     grid-template-columns: 1fr;
     gap: var(--s5);
   }
+  /* カバーの上にも左右と同じ余白を取る。0 だと固定ヘッダーの下端に接し、上が切れて見える */
   .entrance-band {
-    padding-top: 0;
+    padding-top: var(--gutter);
   }
   .card-grid {
     grid-template-columns: 1fr;
@@ -512,10 +535,66 @@ button {
 /* ---- 展示室 ---- */
 
 .room {
+  --drag: 0px; /* スワイプ中の作品と解説カードの横のずれ (Room.tsx が書き換える) */
   min-height: 100vh;
   background: var(--room);
   color: var(--room-ink);
   color-scheme: dark;
+  /* 横の指の動きはスワイプとして受け取る。縦のスクロールと 2 本指の拡大はブラウザに任せる */
+  touch-action: pan-y pinch-zoom;
+  /* 切り替えで滑らせた作品がはみ出して、ページが横に広がらないように (clip は古い Safari に無い) */
+  overflow-x: hidden;
+  overflow-x: clip;
+}
+
+/*
+ * 作品の切り替え (Room.tsx)。スワイプ中は作品と解説カードが指に付いていき、
+ * 離すと settling で滑って戻るか画面の外へ出る。次の作品が届くまで前の作品は隠し
+ * (data-switching)、届いたら進む向きから滑り込ませる (data-enter)。
+ */
+.room-artwork,
+.room-label {
+  translate: var(--drag) 0;
+}
+
+.room.settling :is(.room-artwork, .room-label) {
+  transition: translate 0.18s ease-out;
+}
+
+.room[data-switching] :is(.room-artwork, .room-label) {
+  visibility: hidden;
+}
+
+.room[data-enter="next"] :is(.room-artwork, .room-label) {
+  animation: room-enter-next 0.28s ease-out;
+}
+
+.room[data-enter="prev"] :is(.room-artwork, .room-label) {
+  animation: room-enter-prev 0.28s ease-out;
+}
+
+@keyframes room-enter-next {
+  from {
+    translate: 48px 0;
+    opacity: 0;
+  }
+}
+
+@keyframes room-enter-prev {
+  from {
+    translate: -48px 0;
+    opacity: 0;
+  }
+}
+
+/* 動きを減らす設定では、滑らせずにすぐ切り替える (指に付いていく動きは操作そのものなので残す) */
+@media (prefers-reduced-motion: reduce) {
+  .room.settling :is(.room-artwork, .room-label) {
+    transition: none;
+  }
+  .room[data-enter] :is(.room-artwork, .room-label) {
+    animation: none;
+  }
 }
 
 .room .muted {
@@ -530,14 +609,20 @@ button {
   font-size: var(--fs-s);
   letter-spacing: 0.08em;
   color: var(--room-ink-2);
+  transition: color 0.8s;
 }
 
-.room-exit {
-  transition: color 0.2s;
+/* 開いた直後と一番上まで戻ったときだけ明るくする (Room.tsx)。暗くするときはゆっくり */
+.room-bar.lit {
+  color: var(--room-ink);
+  transition-duration: 0.2s;
 }
 
+/* 色の変化はマウスを載せたときだけに掛ける。普段から掛けると、帯 (.room-bar) が
+   暗くなる途中で、ボタンだけが先に暗くなっては帯の色に引き戻されるのを繰り返す */
 .room-exit:hover {
   color: var(--room-ink);
+  transition: color 0.2s;
 }
 
 /*

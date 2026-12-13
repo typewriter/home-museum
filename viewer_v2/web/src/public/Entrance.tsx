@@ -24,11 +24,11 @@ export function Entrance({ kind, exKey, page }: Props) {
   if (st.status === "error")
     return (
       <>
-        <Header back />
+        <Header sticky />
         <p className="container page muted">読み込めませんでした。</p>
       </>
     );
-  if (st.status === "loading") return <Header back />;
+  if (st.status === "loading") return <Header sticky />;
 
   const { exhibition: ex, works, per } = st.data;
   const pages = Math.max(1, Math.ceil(ex.total / per));
@@ -36,7 +36,7 @@ export function Entrance({ kind, exKey, page }: Props) {
 
   return (
     <>
-      <Header back />
+      <Header sticky />
       <main>
         <section className="band entrance-band">
         <div className="container entrance">

@@ -1,18 +1,43 @@
+import { useEffect, useRef, useState } from "react";
 import { Link } from "../shared/router";
 
-// back を付けたページ (トップ以外) では、サイト名の下にトップへの戻り道を出す。
-export function Header({ back }: { back?: boolean }) {
+// トップへの戻り道はサイト名のリンクだけにする。固定ヘッダーを 1 行で済ませるため。
+// sticky を付けたページでは、ヘッダーを画面上部に留める。
+// reveal を付けたページ (トップ) では、さらにサイト名をページの見出し (main の h1) が
+// 画面の上へ流れてから出す。トップでは見出しがサイト名なので、二重に並べないため。
+export function Header({ sticky, reveal }: { sticky?: boolean; reveal?: boolean }) {
+  const ref = useRef<HTMLElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+  const [shown, setShown] = useState(!reveal);
+  const fixed = sticky || reveal;
+
+  useEffect(() => {
+    if (!fixed) return;
+    const update = () => {
+      setScrolled(window.scrollY > 0);
+      if (!reveal) return;
+      const h1 = document.querySelector("main h1");
+      const bottom = ref.current?.getBoundingClientRect().bottom ?? 0;
+      setShown(h1 ? h1.getBoundingClientRect().bottom < bottom : window.scrollY > 0);
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [fixed, reveal]);
+
+  const cls = ["site-header", fixed && "sticky", scrolled && "scrolled", !shown && "name-hidden"]
+    .filter(Boolean)
+    .join(" ");
   return (
-    <header className="site-header">
+    <header ref={ref} className={cls}>
       <div className="container">
         <Link to="/" className="site-name">
           おうちの美術館
         </Link>
-        {back && (
-          <nav className="breadcrumb" aria-label="パンくずリスト">
-            <Link to="/">← トップページへ戻る</Link>
-          </nav>
-        )}
       </div>
     </header>
   );

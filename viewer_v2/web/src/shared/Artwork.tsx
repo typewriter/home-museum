@@ -17,10 +17,17 @@ export type ImageBase = "/img" | "/api/admin/img";
 
 export const imageURL = (id: number, width: number, base: ImageBase = "/img") => `${base}/${id}/${width}`;
 
+// ready は取得済みとわかった画像の URL。先読み (preload) で確かめた画像を、
+// 展示室で切り替えたときに問い合わせ直さず、すぐ表示するため。
+const ready = new Set<string>();
+
 async function probe(id: number, width: number, base: ImageBase = "/img"): Promise<State> {
   const r = await fetch(imageURL(id, width, base), { redirect: "manual" });
   // R2 なら 302 (opaqueredirect)、ローカルの保管先ならアプリが 200 で中継する。
-  if (r.type === "opaqueredirect" || r.status === 200) return { kind: "ready" };
+  if (r.type === "opaqueredirect" || r.status === 200) {
+    ready.add(imageURL(id, width, base));
+    return { kind: "ready" };
+  }
   if (r.status === 202) return pollOnce(id, width, base);
   return { kind: "gone" };
 }
@@ -29,7 +36,10 @@ async function pollOnce(id: number, width: number, base: ImageBase = "/img"): Pr
   const r = await fetch(imageURL(id, width, base) + "/status");
   if (!r.ok) return { kind: "gone" };
   const st = (await r.json()) as { state: string; ready: boolean; ahead?: number; eta_sec?: number };
-  if (st.ready) return { kind: "ready" };
+  if (st.ready) {
+    ready.add(imageURL(id, width, base));
+    return { kind: "ready" };
+  }
   if (st.state === "gone") return { kind: "gone" };
   if (st.state === "failed") return { kind: "failed" };
   return { kind: "pending", ahead: st.ahead, eta: st.eta_sec };
@@ -54,7 +64,9 @@ interface Props {
 }
 
 export function Artwork({ id, width, alt, className, eager, base = "/img" }: Props) {
-  const [state, setState] = useState<State>({ kind: "idle" });
+  const [state, setState] = useState<State>(() =>
+    ready.has(imageURL(id, width, base)) ? { kind: "ready" } : { kind: "idle" },
+  );
   const [visible, setVisible] = useState(!!eager);
   // デコードを終えた画像の URL。is-decoded を付けてから影 (filter) を掛けるため。
   // decoding="async" の画像に初めから filter を掛けると、Chromium はデコード前の
@@ -78,7 +90,7 @@ export function Artwork({ id, width, alt, className, eager, base = "/img" }: Pro
   }, [visible]);
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || ready.has(imageURL(id, width, base))) return;
     let stop = false;
     let timer: number | undefined;
     let delay = 4000;
