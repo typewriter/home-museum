@@ -25,6 +25,9 @@ type WorkCard struct {
 	TitleJA  string `json:"title_ja,omitempty"`
 	Artist   string `json:"artist,omitempty"`
 	DateText string `json:"date,omitempty"`
+	// Artists は名寄せ済みの作者 (和名・生没年つき)。artist は館の表記のまま。
+	// 展示室 (Work) と公開の図録だけで埋める。
+	Artists []Artist `json:"artists,omitempty"`
 }
 
 // Work は展示室のキャプションに出す全項目。

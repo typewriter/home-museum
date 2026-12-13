@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // Exhibition は順序の付いた作品の列。コレクションも作者展もこの形で返し、
@@ -102,7 +103,59 @@ func (s *Store) Work(ctx context.Context, id int64) (*Work, error) {
 	if err != nil {
 		return nil, err
 	}
+	artists, err := s.artistsOf(ctx, []int64{id})
+	if err != nil {
+		return nil, err
+	}
+	w.Artists = artists[id]
 	return &w, nil
+}
+
+// WithArtists は図録の作品に名寄せ済みの作者を付ける。1 ページ分をまとめて 1 回で引く。
+func (s *Store) WithArtists(ctx context.Context, cards []WorkCard) error {
+	ids := make([]int64, len(cards))
+	for i, c := range cards {
+		ids[i] = c.ID
+	}
+	artists, err := s.artistsOf(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for i := range cards {
+		cards[i].Artists = artists[cards[i].ID]
+	}
+	return nil
+}
+
+// artistsOf は作品ごとの作者を館の並び順で返す。「〜に基づく」(after) の原作者は
+// 作者として名を出すと誤りになるので外す。そのときは館の表記 (artist) に任せる。
+func (s *Store) artistsOf(ctx context.Context, ids []int64) (map[int64][]Artist, error) {
+	out := map[int64][]Artist{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	rows, err := s.r.QueryContext(ctx, `SELECT work_id, `+artistCols+`
+		FROM work_artists JOIN artists USING (person_key)
+		WHERE work_id IN (?`+strings.Repeat(", ?", len(ids)-1)+`)
+		  AND (role_bucket IS NULL OR role_bucket NOT IN ('non_creator', 'after'))
+		ORDER BY work_id, position`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var a Artist
+		if err := rows.Scan(&id, &a.PersonKey, &a.DisplayName, &a.NameJA, &a.BirthYear, &a.DeathYear, &a.WorkCount); err != nil {
+			return nil, err
+		}
+		out[id] = append(out[id], a)
+	}
+	return out, rows.Err()
 }
 
 // collectionOrders は collections.sort ごとの並び。同順位は手動順で決める。

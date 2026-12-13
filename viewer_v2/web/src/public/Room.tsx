@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, displayTitle, sourceNames, type Kind, type Work } from "../shared/api";
+import { api, displayTitle, lifeSpan, sourceNames, type Kind, type Work } from "../shared/api";
 import { Artwork, preload } from "../shared/Artwork";
 import { Phrases } from "../shared/Phrases";
 import { navigate, path } from "../shared/router";
@@ -16,7 +16,7 @@ interface Props {
 
 const catalogPer = 60; // internal/web/api_public.go の catalogPer
 
-// Room は展示室。暗い部屋に 1 作品ずつ掛ける。
+// Room は展示室。暗い部屋に 1 作品ずつ掛け、下にキャプション板を貼る。
 export function Room({ kind, exKey, n }: Props) {
   const st = useFetch(() => api.room(kind, exKey, n), [kind, exKey, n]);
   const data = st.status === "ok" ? st.data : undefined;
@@ -101,11 +101,7 @@ export function Room({ kind, exKey, n }: Props) {
           </button>
         )}
       </div>
-      {data && (
-        <h1 className="room-title">
-          <Phrases text={displayTitle(data.room.work)} />
-        </h1>
-      )}
+      {data && <Label work={data.room.work} />}
       </div>
 
       {data && <Caption work={data.room.work} />}
@@ -122,12 +118,6 @@ function Caption({ work: w }: { work: Work }) {
   ];
   return (
     <section className="caption">
-      <div className="caption-head">
-        {w.title_ja && w.title && <p className="caption-original">{w.title}</p>}
-        <p className="caption-artist">
-          <Phrases text={[w.artist, w.date].filter(Boolean).join("、")} />
-        </p>
-      </div>
       <dl className="caption-facts">
         {facts
           .filter(([, v]) => v)
@@ -152,6 +142,42 @@ function Caption({ work: w }: { work: Work }) {
         </a>
       </p>
     </section>
+  );
+}
+
+// Label は美術館で作品の下の壁に貼るキャプション板。和名で作品名・制作年・作者・生没年を、
+// 罫線の下に原題と作者の原語表記を載せる。素材や寸法はスクロールした先の説明に残す。
+function Label({ work: w }: { work: Work }) {
+  const artists = w.artists ?? [];
+  const original = [w.title_ja ? w.title : "", artists.filter((a) => a.name_ja).map((a) => a.display_name).join(", ")];
+  return (
+    <div className="room-label">
+      <h1 className="room-label-title">
+        <Phrases text={displayTitle(w)} />
+      </h1>
+      {w.date && <p>{w.date}</p>}
+      {artists.length > 0
+        ? artists.map((a) => (
+            <div key={a.person_key} className="room-label-artist">
+              <p className="room-label-name">
+                <Phrases text={a.name_ja || a.display_name} />
+              </p>
+              {lifeSpan(a) && <p>{lifeSpan(a)}</p>}
+            </div>
+          ))
+        : w.artist && (
+            <p className="room-label-artist room-label-name">
+              <Phrases text={w.artist} />
+            </p>
+          )}
+      {original.some(Boolean) && (
+        <div className="room-label-original">
+          {original.filter(Boolean).map((t) => (
+            <p key={t}>{t}</p>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -8,6 +8,7 @@ export interface WorkCard {
   title_ja?: string;
   artist?: string;
   date?: string;
+  artists?: Artist[]; // 名寄せ済みの作者 (展示室と公開の図録だけ)。artist は館の表記のまま
 }
 
 export interface Work extends WorkCard {
@@ -83,6 +84,17 @@ export const api = {
 
 export function displayTitle(w: WorkCard): string {
   return w.title_ja || w.title || "無題";
+}
+
+// artistLine は図録に出す作者の行。和名と生没年を、無ければ館の表記をそのまま出す。
+export function artistLine(w: WorkCard): string {
+  if (!w.artists?.length) return w.artist ?? "";
+  return w.artists
+    .map((a) => {
+      const life = lifeSpan(a);
+      return (a.name_ja || a.display_name) + (life ? ` (${life})` : "");
+    })
+    .join("、");
 }
 
 export function lifeSpan(a: Artist): string {

@@ -1,4 +1,4 @@
-import { api, displayTitle, type Kind } from "../shared/api";
+import { api, artistLine, displayTitle, type Kind } from "../shared/api";
 import { Artwork } from "../shared/Artwork";
 import { Phrases } from "../shared/Phrases";
 import { Link, path } from "../shared/router";
@@ -84,10 +84,13 @@ export function Entrance({ kind, exKey, page }: Props) {
                     <span className="catalog-no">No. {n}</span>
                     <span className="catalog-title">
                       <Phrases text={displayTitle(w)} />
+                      {w.date && <span className="catalog-date"> ({w.date})</span>}
                     </span>
-                    <span className="catalog-meta">
-                      <Phrases text={[kind === "collection" ? w.artist : "", w.date].filter(Boolean).join("、")} />
-                    </span>
+                    {kind === "collection" && artistLine(w) && (
+                      <span className="catalog-meta">
+                        <Phrases text={artistLine(w)} />
+                      </span>
+                    )}
                   </Link>
                 </li>
               );

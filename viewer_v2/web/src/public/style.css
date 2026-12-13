@@ -28,6 +28,7 @@
   --room-ink-2: hsl(0 0% 56%);
   --room-tone: hsl(0 0% 11%);
 
+  --fs-xxs: 0.625rem; /* モバイルのキャプション板の原語表記だけに使う */
   --fs-xs: 0.75rem;
   --fs-s: 0.875rem;
   --fs-m: 1rem;
@@ -269,8 +270,7 @@ button {
 .display,
 .subtitle,
 .card-title,
-.catalog-title,
-.room-title {
+.catalog-title {
   text-wrap: balance;
 }
 
@@ -454,6 +454,13 @@ button {
   line-height: 1.5;
 }
 
+/* 年代は作品名の後ろに小さく添える。展示室の解説カードと同じ並び (作品名・年代 / 作者・生没年) */
+.catalog-date {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
 .catalog-meta {
   margin-top: var(--s1);
   font-size: var(--fs-xs);
@@ -534,26 +541,17 @@ button {
 }
 
 /*
- * 1 画面 (100svh) にヘッダー・作品・作品名だけを収める。作品名が長くて折り返しても、
- * 縮むのは作品の側にする。作品名が画面の下端で半分だけ見切れないように。
- * 素材や寸法などのキャプションは、その下にスクロールして読む。
+ * 1 画面 (100svh) にヘッダー・作品・キャプション板だけを収める。板は画面の下端に置き、
+ * 作品は残りの高さの上下中央に置く。板が長くなっても、縮むのは作品の側にする。
+ * 板が画面の下端で半分だけ見切れないように。素材や寸法などの説明は、その下に
+ * スクロールして読む。画面が低すぎると作品が潰れるので、高さには下限を設ける。
  */
 .room-stage {
   height: 100vh;
   height: 100svh;
+  min-height: 480px;
   display: flex;
   flex-direction: column;
-}
-
-.room-title {
-  flex: none;
-  width: 100%;
-  max-width: 720px;
-  margin: 0 auto;
-  padding: var(--s4) var(--gutter) var(--s3);
-  font-size: var(--fs-xl);
-  font-weight: 500;
-  line-height: 1.45;
 }
 
 .room-wall {
@@ -563,7 +561,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 var(--s7);
+  padding: var(--s3) var(--s7);
 }
 
 .room-artwork {
@@ -608,16 +606,7 @@ button {
   padding: 0 var(--gutter) var(--s7);
 }
 
-.caption-original {
-  color: var(--room-ink-2);
-}
-
-.caption-artist {
-  margin-top: var(--s3);
-}
-
 .caption-facts {
-  margin-top: var(--s5);
   display: grid;
   gap: var(--s2);
   font-size: var(--fs-s);
@@ -692,18 +681,112 @@ button {
 }
 
 @media (max-width: 760px) {
-  .room-stage {
-    height: auto;
-  }
   .room-wall {
-    flex: none;
-    min-height: 240px;
-    padding: 0;
-  }
-  .room-artwork {
-    max-height: 72vh;
+    padding: var(--s3) 0;
   }
   .room-arrow {
     display: none;
+  }
+}
+
+/*
+ * キャプション板: 美術館で作品の下の壁に貼る板。生成りのカードに和名で
+ * 作品名・制作年・作者・生没年を、罫線の下に原題と作者の原語表記を載せる。
+ * 生成りは、サイトをモノトーンに限る決まり (先頭のコメント) から外れる。
+ * 壁に貼った紙に見せるための例外で、画面の地や文字には使わない。
+ */
+.room-label {
+  flex: none;
+  align-self: center;
+  margin-bottom: var(--s5);
+  width: fit-content;
+  min-width: min(240px, calc(100% - 2 * var(--gutter)));
+  max-width: min(560px, calc(100% - 2 * var(--gutter)));
+  padding: var(--s3) var(--s4);
+  /* 厚紙: 紙の地合い (細かいノイズ)、下端に見える断面、壁から少し浮いた影 */
+  background-color: hsl(40 30% 94%);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.3 0 0 0 0 0.25 0 0 0 0.18 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+  color: var(--ink);
+  color-scheme: light;
+  font-size: var(--fs-s);
+  line-height: 1.6;
+  box-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / 0.7),
+    0 1px 0 hsl(40 18% 80%),
+    0 2px 0 hsl(40 14% 72%),
+    0 3px 0 hsl(40 12% 62%),
+    0 12px 22px hsl(0 0% 0% / 0.5),
+    0 3px 6px hsl(0 0% 0% / 0.35);
+}
+
+.room-label-title {
+  font-size: var(--fs-l);
+  font-weight: 700;
+  line-height: 1.45;
+  text-wrap: balance;
+}
+
+.room-label-artist {
+  margin-top: var(--s3);
+}
+
+.room-label-name {
+  font-size: var(--fs-m);
+  font-weight: 500;
+}
+
+.room-label-original {
+  margin-top: var(--s3);
+  padding-top: var(--s3);
+  border-top: 1px solid hsl(0 0% 0% / 0.15);
+  color: var(--ink-2);
+}
+
+/* モバイルでは、板の文字を 1 段ずつ小さくして作品に高さを残す。横向きのスマホは
+   幅が 760px を超えるので、高さで見分ける */
+@media (max-width: 760px), (orientation: landscape) and (max-height: 500px) {
+  .room-label {
+    margin-bottom: var(--s4);
+    padding: var(--s2) var(--s3);
+    font-size: var(--fs-xs);
+  }
+  .room-label-title {
+    font-size: var(--fs-m);
+  }
+  .room-label-artist,
+  .room-label-original {
+    margin-top: var(--s2);
+  }
+  .room-label-original {
+    padding-top: var(--s2);
+    font-size: var(--fs-xxs);
+  }
+  .room-label-name {
+    font-size: var(--fs-s);
+  }
+}
+
+/*
+ * 横長の画面では、板を作品の右に置く。高さが足りず、板を下に置くと作品が
+ * 小さくなりすぎるため (横向きのスマホで目立つ)。板は縦長と同じく下端に揃える。
+ * 4:3 を境にするのは、横向きの iPad (1024×768) を含めるため。
+ */
+@media (min-aspect-ratio: 4/3) {
+  .room-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 320px;
+  }
+  .room-bar {
+    grid-column: 1 / -1;
+  }
+  /* 幅は中身によらず固定する。作品を切り替えるたびに作品の左右の位置が動かないように */
+  .room-label {
+    align-self: end;
+    width: clamp(180px, 22vw, 260px);
+    min-width: 0;
+    max-width: none;
+    margin: 0 var(--gutter) var(--s4) 0;
   }
 }

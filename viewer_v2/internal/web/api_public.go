@@ -97,6 +97,9 @@ func (s *Server) apiExhibition(find exhibitionFinder) http.HandlerFunc {
 			page = 1
 		}
 		works, err := s.st.Page(r.Context(), ex, page, catalogPer)
+		if err == nil {
+			err = s.st.WithArtists(r.Context(), works)
+		}
 		if err != nil {
 			serverError(w, r, err)
 			return
