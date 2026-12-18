@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { displayTitle } from "../shared/api";
-import { Artwork } from "../shared/Artwork";
 import { Link, path } from "../shared/router";
 import { useFetch } from "../shared/useFetch";
 import { admin, type AdminWork, type Collection } from "./api";
+import { PreviewThumb } from "./Preview";
 
 const targetKey = "viewer-admin-target";
 
@@ -73,7 +73,7 @@ export function WorkPicker({ works, showArtist, onAdded }: Props) {
           const inTarget = target != null && w.collections.includes(target);
           return (
             <li key={w.id} className={inTarget ? "in-target" : ""}>
-              <Artwork key={w.id} id={w.id} width={400} alt="" className="admin-thumb" base="/api/admin/img" />
+              <PreviewThumb key={w.id} id={w.id} caption={displayTitle(w)} className="admin-thumb" />
               <div className="admin-grid-title">{displayTitle(w)}</div>
               {w.title_ja && w.title && <div className="muted small">{w.title}</div>}
               {showArtist && w.artist && <div className="small">{w.artist}</div>}

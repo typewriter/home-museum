@@ -17,11 +17,11 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { useEffect, useState, type FormEvent } from "react";
 import { displayTitle } from "../shared/api";
-import { Artwork } from "../shared/Artwork";
 import { Link, navigate, path } from "../shared/router";
 import { useTitle } from "../shared/title";
 import { useFetch } from "../shared/useFetch";
 import { admin, sorts, type Collection, type CollectionInput, type Member } from "./api";
+import { PreviewThumb } from "./Preview";
 
 export function CollectionEditor({ id }: { id: number }) {
   const [version, setVersion] = useState(0);
@@ -252,7 +252,7 @@ function MemberRow({ collectionID, member: m, draggable, isCover, onCover, onRem
         </button>
       )}
       {m.work ? (
-        <Artwork key={m.work.id} id={m.work.id} width={400} alt="" className="member-thumb" base="/api/admin/img" />
+        <PreviewThumb key={m.work.id} id={m.work.id} caption={displayTitle(m.work)} className="member-thumb" />
       ) : (
         <div className="member-thumb artwork-placeholder">未解決</div>
       )}

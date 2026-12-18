@@ -353,3 +353,63 @@ button.link.danger {
   justify-content: center;
   margin-top: 24px;
 }
+
+/* サムネを押すと 1600px 版を開く (Preview.tsx) */
+.thumb-button {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+  flex: none;
+}
+
+.admin-grid .thumb-button {
+  width: 100%;
+}
+
+.thumb-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+dialog.preview {
+  max-width: 94vw;
+  max-height: 94vh;
+  padding: 12px;
+  border: 0;
+  border-radius: 6px;
+  background: #1c1c1c;
+  color: #eee;
+}
+
+dialog.preview::backdrop {
+  background: rgb(0 0 0 / 0.75);
+}
+
+.preview-image {
+  display: block;
+  max-width: calc(94vw - 24px);
+  max-height: calc(94vh - 80px);
+  object-fit: contain;
+  margin: 0 auto;
+}
+
+dialog.preview .artwork-placeholder {
+  width: min(80vw, 640px);
+  aspect-ratio: 4 / 3;
+  background: #2a2a2a;
+  color: #aaa;
+}
+
+.preview-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.preview-caption {
+  flex: 1;
+  min-width: 0;
+}
