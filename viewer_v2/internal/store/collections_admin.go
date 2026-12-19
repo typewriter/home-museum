@@ -47,10 +47,12 @@ func (s *Store) SaveCollection(ctx context.Context, c *Collection) error {
 
 	ts := now()
 	if c.ID == 0 {
+		// 新しいものは末尾に足す (作品の追加と同じ)。
 		r, err := s.w.ExecContext(ctx, `
 			INSERT INTO collections
-			  (slug, title, title_en, description, cover_url, sort, published, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			  (slug, title, title_en, description, cover_url, sort, published, created_at, updated_at, position)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?,
+			        (SELECT coalesce(max(position) + 1, 0) FROM collections))`,
 			c.Slug, c.Title, nullIfEmpty(c.TitleEN), nullIfEmpty(c.Description),
 			nullIfEmpty(c.CoverURL), c.Sort, c.Published, ts, ts)
 		if err != nil {
@@ -208,6 +210,52 @@ func (s *Store) SetOrder(ctx context.Context, id int64, urls []string) error {
 	}
 	if err := s.touch(ctx, tx, id); err != nil {
 		return err
+	}
+	return tx.Commit()
+}
+
+// SetCollectionOrder はコレクションの並びを ids の順にする。SetOrder と同じく、
+// 渡された集合が今のコレクションと一致しなければ拒否する。updated_at は変えない
+// (中身は変わっていないため)。
+func (s *Store) SetCollectionOrder(ctx context.Context, ids []int64) error {
+	tx, err := s.w.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM collections`)
+	if err != nil {
+		return err
+	}
+	have := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		have[id] = true
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	seen := map[int64]bool{}
+	for _, id := range ids {
+		if !have[id] || seen[id] {
+			return invalid("コレクションが変わっています。読み込み直してから並べ替えてください")
+		}
+		seen[id] = true
+	}
+	if len(seen) != len(have) {
+		return invalid("コレクションが変わっています。読み込み直してから並べ替えてください")
+	}
+
+	for i, id := range ids {
+		if _, err := tx.ExecContext(ctx, `UPDATE collections SET position = ? WHERE id = ?`, i, id); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

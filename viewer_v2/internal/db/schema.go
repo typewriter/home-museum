@@ -66,7 +66,8 @@ CREATE TABLE IF NOT EXISTS collections (
   sort        TEXT NOT NULL DEFAULT 'manual',
   published   INTEGER NOT NULL DEFAULT 0,
   created_at  TEXT NOT NULL,
-  updated_at  TEXT NOT NULL
+  updated_at  TEXT NOT NULL,
+  position    INTEGER NOT NULL DEFAULT 0  -- 一覧・トップでの並び。0, 1, 2 … の連番
 );
 
 CREATE TABLE IF NOT EXISTS collection_works (

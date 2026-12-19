@@ -40,13 +40,13 @@ func scanCollection(sc interface{ Scan(...any) error }) (Collection, error) {
 	return c, err
 }
 
-// Collections は一覧。publishedOnly なら公開中のものだけ。
+// Collections は一覧。手動の並び (position) で返す。publishedOnly なら公開中のものだけ。
 func (s *Store) Collections(ctx context.Context, publishedOnly bool) ([]Collection, error) {
 	q := collectionSelect
 	if publishedOnly {
 		q += ` WHERE c.published = 1`
 	}
-	rows, err := s.r.QueryContext(ctx, q+` ORDER BY c.updated_at DESC`)
+	rows, err := s.r.QueryContext(ctx, q+` ORDER BY c.position, c.id`)
 	if err != nil {
 		return nil, err
 	}

@@ -114,6 +114,53 @@ func TestAdminCollectionLifecycle(t *testing.T) {
 	}
 }
 
+func collectionSlugs(t *testing.T, f *fixture, path string) string {
+	t.Helper()
+	var r struct {
+		Collections []struct {
+			Slug string `json:"slug"`
+		} `json:"collections"`
+	}
+	getJSON(t, f, path, 200, &r)
+	var out []string
+	for _, c := range r.Collections {
+		out = append(out, c.Slug)
+	}
+	return strings.Join(out, ",")
+}
+
+func TestAdminCollectionOrder(t *testing.T) {
+	f := newDBFixture(t)
+
+	// 新しく作ったものは末尾に付く。
+	if rec := f.do(t, "POST", "/api/admin/collections", `{"slug":"new","title":"新","published":true}`); rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body)
+	}
+	if got := collectionSlugs(t, f, "/api/admin/collections"); got != "pub,draft,new" {
+		t.Errorf("作った直後 = %s", got)
+	}
+
+	for _, body := range []string{
+		`{"ids":[3,1]}`,      // 欠け
+		`{"ids":[3,1,2,2]}`,  // 重複
+		`{"ids":[3,1,2,99]}`, // 無い id
+	} {
+		if rec := f.do(t, "PUT", "/api/admin/collections/order", body); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: code = %d, want 400", body, rec.Code)
+		}
+	}
+	if rec := f.do(t, "PUT", "/api/admin/collections/order", `{"ids":[3,2,1]}`); rec.Code != http.StatusNoContent {
+		t.Fatalf("order: %d %s", rec.Code, rec.Body)
+	}
+	if got := collectionSlugs(t, f, "/api/admin/collections"); got != "new,draft,pub" {
+		t.Errorf("管理の並び = %s", got)
+	}
+	// 公開 API も同じ並び (下書きは出ない)。
+	if got := collectionSlugs(t, f, "/api/collections"); got != "new,pub" {
+		t.Errorf("公開の並び = %s", got)
+	}
+}
+
 func countRows(t *testing.T, f *fixture, q string) int {
 	t.Helper()
 	var n int

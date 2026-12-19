@@ -80,6 +80,7 @@ export const admin = {
   create: (c: CollectionInput) => send<{ collection: Collection }>("POST", "/api/admin/collections", c),
   update: (id: number, c: CollectionInput) => send<{ collection: Collection }>("PUT", col(id), c),
   remove: (id: number) => send("DELETE", col(id)),
+  setCollectionOrder: (ids: number[]) => send("PUT", "/api/admin/collections/order", { ids }),
   addWorks: (id: number, urls: string[]) => send<{ added: number }>("POST", col(id) + "/works", { source_urls: urls }),
   removeWork: (id: number, url: string) => send("DELETE", col(id) + "/works?source_url=" + encodeURIComponent(url)),
   setNote: (id: number, url: string, note: string) => send("PUT", col(id) + "/note", { source_url: url, note }),

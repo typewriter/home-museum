@@ -83,6 +83,9 @@ func ensureSchema(ctx context.Context, w *sql.DB) error {
 	if _, err := w.ExecContext(ctx, ownedDDL); err != nil {
 		return fmt.Errorf("所有層のスキーマを作れません: %w", err)
 	}
+	if err := addCollectionPosition(ctx, w); err != nil {
+		return fmt.Errorf("collections.position を足せません: %w", err)
+	}
 	var n int
 	if err := w.QueryRowContext(ctx,
 		`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'works'`).Scan(&n); err != nil {
@@ -95,6 +98,37 @@ func ensureSchema(ctx context.Context, w *sql.DB) error {
 		return fmt.Errorf("取り込み層のスキーマを作れません: %w", err)
 	}
 	return nil
+}
+
+// addCollectionPosition は position 列の無い古い viewer.db に列を足す。
+// CREATE TABLE IF NOT EXISTS は既存の表に列を足さないため。足すときは、それまでの
+// 見え方 (更新の新しい順) をそのまま初期の並びにする。
+func addCollectionPosition(ctx context.Context, w *sql.DB) error {
+	var n int
+	if err := w.QueryRowContext(ctx,
+		`SELECT count(*) FROM pragma_table_info('collections') WHERE name = 'position'`).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+	tx, err := w.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx,
+		`ALTER TABLE collections ADD COLUMN position INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE collections SET position = (
+		  SELECT o.rn FROM (
+		    SELECT id, row_number() OVER (ORDER BY updated_at DESC, id) - 1 AS rn FROM collections
+		  ) o WHERE o.id = collections.id)`); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // execer は *sql.Conn と *sql.Tx の両方を受けるため。

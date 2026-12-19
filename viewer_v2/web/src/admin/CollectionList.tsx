@@ -1,51 +1,123 @@
-import { useState, type FormEvent } from "react";
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, navigate, path } from "../shared/router";
 import { useTitle } from "../shared/title";
 import { useFetch } from "../shared/useFetch";
-import { admin, type SourceStat } from "./api";
+import { admin, type Collection, type SourceStat } from "./api";
 
 export function CollectionList() {
   useTitle("管理");
-  const list = useFetch(() => admin.collections(), []);
+  const [version, setVersion] = useState(0);
+  const list = useFetch(() => admin.collections(), [version]);
 
   return (
     <>
       <h1>コレクション</h1>
       <NewCollection />
-      {list.status === "ok" && (
-        <table className="admin-table">
-          <thead>
-            <tr>
-              <th>題名</th>
-              <th>slug</th>
-              <th>公開</th>
-              <th className="num">作品</th>
-              <th>更新</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.data.collections.map((c) => (
-              <tr key={c.id}>
-                <td>
-                  <Link to={path("admin", "c", c.id)}>{c.title}</Link>
-                </td>
-                <td className="mono">{c.slug}</td>
-                <td>{c.published ? <span className="badge on">公開中</span> : <span className="badge">下書き</span>}</td>
-                <td className="num">
-                  {c.count}
-                  {c.unresolved ? <span className="warn"> (未解決 {c.unresolved})</span> : null}
-                </td>
-                <td className="muted">{c.updated_at.slice(0, 10)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      {list.status === "ok" && <CollectionTable initial={list.data.collections} onStale={() => setVersion((v) => v + 1)} />}
       {list.status === "error" && <p className="error">{list.error.message}</p>}
 
       <h2>画像の取得状況</h2>
       <ImageStats />
     </>
+  );
+}
+
+// CollectionTable はコレクションの一覧。ドラッグで並べた順がトップの並びになる。
+function CollectionTable({ initial, onStale }: { initial: Collection[]; onStale: () => void }) {
+  const [rows, setRows] = useState(initial);
+  const [err, setErr] = useState("");
+  useEffect(() => setRows(initial), [initial]);
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const onDragEnd = async (e: DragEndEvent) => {
+    if (!e.over || e.active.id === e.over.id) return;
+    const from = rows.findIndex((c) => c.id === e.active.id);
+    const to = rows.findIndex((c) => c.id === e.over!.id);
+    const next = arrayMove(rows, from, to);
+    setRows(next);
+    setErr("");
+    try {
+      await admin.setCollectionOrder(next.map((c) => c.id));
+    } catch (e) {
+      setErr((e as Error).message);
+      onStale();
+    }
+  };
+
+  return (
+    <>
+      <p className="hint">⠿ をドラッグして並べ替えると、公開画面のトップもこの順になります。</p>
+      {err && <p className="error">{err}</p>}
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+        <SortableContext items={rows.map((c) => c.id)} strategy={verticalListSortingStrategy}>
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th aria-label="並べ替え" />
+                <th>題名</th>
+                <th>slug</th>
+                <th>公開</th>
+                <th className="num">作品</th>
+                <th>更新</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((c) => (
+                <CollectionRow key={c.id} c={c} />
+              ))}
+            </tbody>
+          </table>
+        </SortableContext>
+      </DndContext>
+    </>
+  );
+}
+
+function CollectionRow({ c }: { c: Collection }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: c.id });
+  return (
+    <tr
+      ref={setNodeRef}
+      className={isDragging ? "dragging" : ""}
+      // 行は縦にしか動かさない。横の伸び縮み (scale) は表の列幅を崩す。
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+    >
+      <td className="handle-cell">
+        <button className="handle" aria-label={`「${c.title}」をドラッグして並べ替え`} {...attributes} {...listeners}>
+          ⠿
+        </button>
+      </td>
+      <td>
+        <Link to={path("admin", "c", c.id)}>{c.title}</Link>
+      </td>
+      <td className="mono">{c.slug}</td>
+      <td>{c.published ? <span className="badge on">公開中</span> : <span className="badge">下書き</span>}</td>
+      <td className="num">
+        {c.count}
+        {c.unresolved ? <span className="warn"> (未解決 {c.unresolved})</span> : null}
+      </td>
+      <td className="muted">{c.updated_at.slice(0, 10)}</td>
+    </tr>
   );
 }
 

@@ -19,6 +19,7 @@ func (s *Server) routeAdminAPI() {
 
 	h("GET /api/admin/collections", s.adminCollections)
 	h("POST /api/admin/collections", s.adminSaveCollection)
+	h("PUT /api/admin/collections/order", s.adminSetCollectionOrder)
 	h("GET /api/admin/collections/{id}", s.adminCollection)
 	h("PUT /api/admin/collections/{id}", s.adminSaveCollection)
 	h("DELETE /api/admin/collections/{id}", s.adminDeleteCollection)
@@ -199,6 +200,20 @@ func (s *Server) adminSetOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.st.SetOrder(r.Context(), id, body.SourceURLs); err != nil {
+		writeStoreError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) adminSetCollectionOrder(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		IDs []int64 `json:"ids"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	if err := s.st.SetCollectionOrder(r.Context(), body.IDs); err != nil {
 		writeStoreError(w, r, err)
 		return
 	}

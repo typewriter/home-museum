@@ -184,6 +184,18 @@ button.link.danger {
   margin-left: 6px;
 }
 
+.admin-table .handle-cell {
+  width: 1%;
+  padding: 0 0 0 4px;
+}
+
+.admin-table tr.dragging {
+  position: relative;
+  z-index: 1;
+  background: #fff;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+}
+
 .admin-table.compact td,
 .admin-table.compact th {
   padding: 4px 10px;
